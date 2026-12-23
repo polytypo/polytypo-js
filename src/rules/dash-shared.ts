@@ -160,7 +160,8 @@ export function isClusterInert(cp: readonly number[], s: number, e: number): boo
   let end = e;
   while (end < n && isClusterMember(cp[end] as number)) end += 1;
 
-  let runs = 0;
+  // U+00B1 left of the cluster stands where symbols (60) consumed the U+002D of `+/-`.
+  let runs = start > 0 && cp[start - 1] === 0x00b1 ? 1 : 0;
   let i = start;
   while (i < end) {
     if (!isDashUnion(cp[i] as number)) {
@@ -203,7 +204,7 @@ export function isClosedUpSymbol(cp: number): boolean {
   return (
     cp === 0x0024 || // DOLLAR SIGN
     (cp >= 0x00a2 && cp <= 0x00a5) || // CENT, POUND, CURRENCY, YEN
-    (cp >= 0x20a0 && cp <= 0x20bf) || // Currency Symbols block
+    (cp >= 0x20a0 && cp <= 0x20cf) || // Currency Symbols block
     cp === 0x0025 || // PERCENT SIGN
     cp === 0x2030 || // PER MILLE SIGN
     cp === 0x2031 || // PER TEN THOUSAND SIGN
@@ -305,10 +306,8 @@ export function isSpacingTransitionBlockedLeft(cp: readonly number[], left: numb
   // Spec 1.3.0: the reach steps over a CLOSED-SYMBOL that sits between the token and a digit
   // run, because ranges.md 3.2a made that shape a range token — the digit run whose verdict
   // this guard protects is one code point further out than it used to be.
-  const l =
-    isClosedUpSymbol(cp[left] as number) && left > 0 && isDigit(cp[left - 1] as number)
-      ? left - 1
-      : left;
+  const before = isClosedUpSymbol(cp[left] as number) ? effectiveIndex(cp, left - 1, -1) : -1;
+  const l = before >= 0 && isDigit(cp[before] as number) ? before : left;
 
   if (isDigit(cp[l] as number)) {
     let d = l;
@@ -316,8 +315,8 @@ export function isSpacingTransitionBlockedLeft(cp: readonly number[], left: numb
     const i1 = effectiveIndex(cp, skipClosedUpSymbol(cp, d - 1, -1), -1);
     const one = i1 < 0 ? NONE : (cp[i1] as number);
     const two = i1 < 0 ? NONE : effectiveNeighbour(cp, i1 - 1, -1);
-    if (isDashUnion(one)) return true;
-    if ((one === SPACE || isNoBreakSpace(one)) && isDashUnion(two)) return true;
+    if (isDashUnion(one) || one === 0x00b1) return true;
+    if ((one === SPACE || isNoBreakSpace(one)) && (isDashUnion(two) || two === 0x00b1)) return true;
   }
   return false;
 }
@@ -325,10 +324,8 @@ export function isSpacingTransitionBlockedLeft(cp: readonly number[], left: numb
 /** The right half of T1; see {@link isSpacingTransitionBlockedLeft}. */
 export function isSpacingTransitionBlockedRight(cp: readonly number[], right: number): boolean {
   const n = cp.length;
-  const r =
-    isClosedUpSymbol(cp[right] as number) && right + 1 < n && isDigit(cp[right + 1] as number)
-      ? right + 1
-      : right;
+  const after = isClosedUpSymbol(cp[right] as number) ? effectiveIndex(cp, right + 1, 1) : -1;
+  const r = after >= 0 && isDigit(cp[after] as number) ? after : right;
 
   if (isDigit(cp[r] as number)) {
     let d = r;

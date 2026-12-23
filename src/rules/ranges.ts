@@ -2,7 +2,9 @@ import { isLetter } from "../engine/unicode.js";
 import type { Edit, Rule, RuleContext } from "../types.js";
 import {
   buildReplacement,
+  effectiveIndex,
   effectiveNeighbour,
+  isDigit,
   findDashTokens,
   isDashUnion,
   isOpenBracket,
@@ -63,8 +65,13 @@ function rangeGuardsPass(cp: readonly number[], flanks: RangeFlanks): boolean {
 
   // G1 — no letter adjacency.
   if (isLetter(before)) return false;
+  // G1 — U+00D7 behind a digit is the letter x that symbols (60) converted.
+  if (before === 0x00d7) {
+    const i = effectiveIndex(cp, (outerLeft < 0 ? a : outerLeft) - 1, -1);
+    if (i > 0 && isDigit(cp[i - 1] as number)) return false;
+  }
   // G2 — no chain: an ISO date, an ISBN or a phone number always trips this.
-  if (isDashUnion(before)) return false;
+  if (isDashUnion(before) || before === 0x00b1) return false;
   if (isDashUnion(after)) return false;
   // G3 — not part of a decimal or a path.
   if (before === FULL_STOP || before === COMMA || before === SOLIDUS) return false;
